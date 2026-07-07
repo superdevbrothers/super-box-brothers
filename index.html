@@ -247,7 +247,11 @@
     turtleShell: 0x30B840,
     turtleShellDark: 0x1C7828,
     turtleBelly: 0xFCE8B0,
-    turtleSkin: 0x78D858
+    turtleSkin: 0x78D858,
+    brick: 0xC84C0C,
+    brickDark: 0x702000,
+    question: 0xFCBC00,
+    emptyBlock: 0x787878
   };
 
   // ============ RENDERER / SCENE / CAMERA ============
@@ -303,6 +307,7 @@
   let enemies = [];
   let items = [];
   let platformMeshes = [];
+  let blocks = []; // New array for interactive blocks
   let goalPos = null;
   let poleGroup = null;
   let levelStartZ = 6;
@@ -312,8 +317,9 @@
     coins.forEach(c=>scene.remove(c.mesh));
     enemies.forEach(e=>scene.remove(e.mesh));
     items.forEach(it=>scene.remove(it.mesh));
+    blocks.forEach(b=>scene.remove(b.mesh));
     if(poleGroup) scene.remove(poleGroup);
-    platforms = []; coins = []; enemies = []; items = []; platformMeshes = [];
+    platforms = []; coins = []; enemies = []; items = []; platformMeshes = []; blocks = [];
   }
 
   function addPlatform(x,y,z,w,h,d, colorTop, colorSide){
@@ -329,11 +335,40 @@
     const plat = {
       minX:x-w/2, maxX:x+w/2,
       minZ:z-d/2, maxZ:z+d/2,
-      topY: y+h/2, w:w
+      topY: y+h/2, bottomY: y-h/2, w:w, h:h, d:d,
+      type: 'solid'
     };
     platforms.push(plat);
     platformMeshes.push(mesh);
     return plat;
+  }
+
+  function addBlock(x,y,z, type){
+    const geo = new THREE.BoxGeometry(1,1,1);
+    let color;
+    if(type === 'brick') color = PALETTE.brick;
+    else if(type === 'question') color = PALETTE.question;
+    else if(type === 'hidden') color = 0xFFFFFF; // invisible but placeholder color
+    
+    const mesh = new THREE.Mesh(geo, mat(color));
+    mesh.position.set(x,y,z);
+    if(type === 'hidden') mesh.visible = false;
+    scene.add(mesh);
+    
+    const block = {
+      mesh: mesh,
+      type: type,
+      baseY: y,
+      hitTimer: 0,
+      active: true,
+      minX:x-0.5, maxX:x+0.5,
+      minZ:z-0.5, maxZ:z+0.5,
+      topY: y+0.5, bottomY: y-0.5,
+      w:1, h:1, d:1
+    };
+    blocks.push(block);
+    platforms.push(block); // Add to platforms for collision
+    return block;
   }
 
   function addCoin(x,y,z){
@@ -515,7 +550,14 @@
       const d = 4 + Math.random()*2;
       addPlatform(curX, curY, curZ, w, 1, d, theme.ground, theme.groundSide);
 
-      if(Math.random() < 0.5){
+      if(Math.random() < 0.4){
+        const bx = curX + (Math.random()-0.5)*2;
+        const bz = curZ + (Math.random()-0.5)*2;
+        const r = Math.random();
+        if(r < 0.4) addBlock(bx, curY + 3.5, bz, 'question');
+        else if(r < 0.8) addBlock(bx, curY + 3.5, bz, 'brick');
+        else addBlock(bx, curY + 3.5, bz, 'hidden');
+      } else if(Math.random() < 0.3){
         addCoin(curX + (Math.random()-0.5)*1.5, curY + 2.2, curZ + (Math.random()-0.5)*1.5);
       }
       if(Math.random() < 0.28){
@@ -830,6 +872,55 @@
     state.paused = false;
   }
 
+  function handleBlockHit(block){
+    if(!block.active && block.type !== 'brick') return;
+    
+    if(block.type === 'hidden'){
+      block.mesh.visible = true;
+      block.mesh.material.color.setHex(PALETTE.question);
+      block.type = 'question'; // Become a question block
+      playStompSound();
+    }
+    
+    block.hitTimer = 10;
+    
+    if(block.type === 'question'){
+      block.active = false;
+      block.mesh.material.color.setHex(PALETTE.emptyBlock);
+      state.coins += 1;
+      state.score += 100;
+      updateHud();
+      playCoinSound();
+      
+      // Visual coin pop effect
+      const vCoin = new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.4,0.1,10), mat(PALETTE.coin));
+      vCoin.rotation.x = Math.PI/2;
+      vCoin.position.copy(block.mesh.position);
+      scene.add(vCoin);
+      let vTimer = 0;
+      const animCoin = ()=>{
+        vTimer++;
+        vCoin.position.y += 0.15 - vTimer*0.01;
+        vCoin.rotation.y += 0.2;
+        if(vTimer < 30) requestAnimationFrame(animCoin);
+        else scene.remove(vCoin);
+      };
+      animCoin();
+    } else if(block.type === 'brick'){
+      if(state.big){
+        // Break brick
+        block.active = false;
+        block.mesh.visible = false;
+        // Remove from platforms so player doesn't collide anymore
+        platforms.splice(platforms.indexOf(block), 1);
+        state.score += 50;
+        playStompSound();
+      } else {
+        playStompSound();
+      }
+    }
+  }
+
   function showTitleScreen(){
     state.running = false;
     state.paused = false;
@@ -1032,6 +1123,24 @@
     state.vel.y += GRAVITY;
     state.pos.y += state.vel.y;
 
+    // Head collision check (hitting blocks from below)
+    if(state.vel.y > 0){
+      for(const p of platforms){
+        if(p.type !== 'solid' && state.pos.x >= p.minX - 0.4 && state.pos.x <= p.maxX + 0.4 && state.pos.z >= p.minZ - 0.4 && state.pos.z <= p.maxZ + 0.4){
+          const headY = state.pos.y + (state.big ? 1.8 : 1.6);
+          if(headY >= p.bottomY && headY <= p.topY){
+            // Hit block!
+            state.pos.y = p.bottomY - (state.big ? 1.8 : 1.6);
+            state.vel.y = 0;
+            if(p.mesh && blocks.includes(p)){
+              handleBlockHit(p);
+            }
+            break;
+          }
+        }
+      }
+    }
+
     const support = findSupport(state.pos.x, state.pos.y, state.pos.z);
     if(support !== null && state.pos.y <= support + 0.22 && state.vel.y <= 0){
       state.pos.y = support;
@@ -1043,6 +1152,15 @@
       }
     } else {
       state.onGround = false;
+    }
+
+    // Update blocks hit animation
+    for(const b of blocks){
+      if(b.hitTimer > 0){
+        b.hitTimer--;
+        b.mesh.position.y = b.baseY + Math.sin(b.hitTimer * 0.4) * 0.2;
+        if(b.hitTimer === 0) b.mesh.position.y = b.baseY;
+      }
     }
 
     if(state.pos.y < -14){
