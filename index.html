@@ -223,7 +223,7 @@
   const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias:false });
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(STAGE_THEMES[0].sky, 30, 90);
+
   renderer.setClearColor(STAGE_THEMES[0].sky);
 
   const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 300);
@@ -261,25 +261,9 @@
   function mat(color){ return new THREE.MeshLambertMaterial({ color: color }); }
 
   // ============ STARS / HILLS ============
-  const starGroup = new THREE.Group();
-  const starGeo = new THREE.BoxGeometry(0.3,0.3,0.3);
-  const starMat = mat(0xFFFFFF);
-  for(let i=0;i<80;i++){
-    const s = new THREE.Mesh(starGeo, starMat);
-    s.position.set((Math.random()-0.5)*140, 15+Math.random()*25, -20-Math.random()*80);
-    starGroup.add(s);
-  }
-  starGroup.visible = false;
-  scene.add(starGroup);
 
-  const hillMeshes = [];
-  for(let i=0;i<8;i++){
-    const hillMat = new THREE.MeshBasicMaterial({ color: STAGE_THEMES[0].sky });
-    const hill = new THREE.Mesh(new THREE.SphereGeometry(8+Math.random()*4, 8, 6, 0, Math.PI*2, 0, Math.PI/2), hillMat);
-    hill.position.set(-50 + i*15, -2, -50 - Math.random()*10);
-    scene.add(hill);
-    hillMeshes.push(hill);
-  }
+
+
 
   // ============ LEVEL STATE ============
   let platforms = [];
