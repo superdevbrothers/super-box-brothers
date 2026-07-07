@@ -197,7 +197,6 @@
 
   const PALETTE = {
     coin: 0xFCD800,
-    cloud: 0xFCFCFC,
     flagPole: 0xC0C0C0,
     flag: 0x00E430,
     playerRed: 0xE40000,
@@ -257,26 +256,7 @@
 
   function mat(color){ return new THREE.MeshLambertMaterial({ color: color }); }
 
-  // ============ CLOUDS / STARS / HILLS ============
-  const cloudGroup = new THREE.Group();
-  function makeCloud(x,y,z,scale){
-    const g = new THREE.Group();
-    const parts = [[0,0,0,1],[0.9,0.15,0,0.7],[-0.9,0.15,0,0.7],[0.4,0.4,0,0.6],[-0.4,0.4,0,0.6]];
-    parts.forEach(p=>{
-      const box = new THREE.Mesh(new THREE.BoxGeometry(1.4*p[3],1*p[3],1*p[3]), mat(PALETTE.cloud));
-      box.position.set(p[0],p[1],p[2]);
-      g.add(box);
-    });
-    g.position.set(x,y,z);
-    g.scale.setScalar(scale);
-    return g;
-  }
-  for(let i=0;i<14;i++){
-    const c = makeCloud(-40 + i*8 + Math.random()*6, 12+Math.random()*8, -20 - Math.random()*30, 1.5+Math.random()*1.5);
-    cloudGroup.add(c);
-  }
-  scene.add(cloudGroup);
-
+  // ============ STARS / HILLS ============
   const starGroup = new THREE.Group();
   const starGeo = new THREE.BoxGeometry(0.3,0.3,0.3);
   const starMat = mat(0xFFFFFF);
@@ -1106,8 +1086,7 @@
     camera.position.lerp(new THREE.Vector3(cx,cy,cz), 0.18);
     camera.lookAt(target);
 
-    cloudGroup.position.x = Math.sin(performance.now()*0.00005)*2;
-    starGroup.position.x = cloudGroup.position.x;
+    starGroup.position.x = Math.sin(performance.now()*0.00005)*2;
     if(STAGE_THEMES[state.stageIndex].lava){
       lavaLight.position.set(state.pos.x, state.pos.y-1, state.pos.z);
     }
