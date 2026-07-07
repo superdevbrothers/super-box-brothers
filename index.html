@@ -77,6 +77,9 @@
 
   /* touch controls -- sized/positioned with clamp() + safe-area so layout adapts to any screen size */
   #touchControls { position:fixed; inset:0; z-index:12; pointer-events:none; display:none; }
+  /* Ensure all interactive UI elements are above the touch layer and have pointer-events auto */
+  #hud, #pauseBtn, #overlay { pointer-events: auto; }
+  .menuBtn { pointer-events: auto; position: relative; z-index: 35; }
   #joystickBase {
     position:absolute;
     left: calc(env(safe-area-inset-left, 0px) + clamp(14px, 4vw, 32px));
@@ -485,10 +488,9 @@
   }
 
   function applyTheme(theme){
-    scene.fog.color.setHex(theme.sky);
+    // scene.fog removed
     renderer.setClearColor(theme.sky);
-    hillMeshes.forEach(h=>h.material.color.setHex(theme.sky));
-    starGroup.visible = theme.stars;
+    // hillMeshes and starGroup removed as per user request
     lavaLight.intensity = theme.lava ? 1.4 : 0;
   }
 
@@ -773,7 +775,15 @@
       const btn = document.createElement('button');
       btn.className = 'menuBtn' + (b.className ? ' ' + b.className : '');
       btn.textContent = b.label;
-      btn.addEventListener('click', (e)=>{ e.target.blur(); b.onClick(); });
+      // Use both click and pointerdown to ensure responsiveness
+      const handler = (e)=>{ 
+        e.preventDefault();
+        e.stopPropagation();
+        e.target.blur(); 
+        b.onClick(); 
+      };
+      btn.addEventListener('click', handler);
+      btn.addEventListener('pointerdown', (e) => e.stopPropagation());
       row.appendChild(btn);
     });
     overlay.style.display = 'flex';
