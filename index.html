@@ -274,7 +274,8 @@
 
   const hillMeshes = [];
   for(let i=0;i<8;i++){
-    const hill = new THREE.Mesh(new THREE.SphereGeometry(8+Math.random()*4, 8, 6, 0, Math.PI*2, 0, Math.PI/2), mat(STAGE_THEMES[0].sky));
+    const hillMat = new THREE.MeshBasicMaterial({ color: STAGE_THEMES[0].sky });
+    const hill = new THREE.Mesh(new THREE.SphereGeometry(8+Math.random()*4, 8, 6, 0, Math.PI*2, 0, Math.PI/2), hillMat);
     hill.position.set(-50 + i*15, -2, -50 - Math.random()*10);
     scene.add(hill);
     hillMeshes.push(hill);
