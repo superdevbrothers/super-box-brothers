@@ -68,6 +68,11 @@
     font-size:20px; color:#FCD800; text-shadow:4px 4px 0 #000;
     z-index:25; opacity:0; pointer-events:none; text-align:center; line-height:2;
     transition: opacity 0.4s;
+    animation: bannerBounce 2s ease-in-out infinite alternate;
+  }
+  @keyframes bannerBounce {
+    from { transform: translate(-50%, -55%); }
+    to { transform: translate(-50%, -45%); }
   }
 
   /* touch controls -- sized/positioned with clamp() + safe-area so layout adapts to any screen size */
@@ -124,9 +129,33 @@
     font-size:11px; padding:12px 24px; cursor:pointer;
     background:#E40000; color:#FCFCFC; border:4px solid #FCFCFC;
     box-shadow: 5px 5px 0 #000;
-    transition: transform 0.08s;
+    transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    animation: floatBtn 3s ease-in-out infinite;
   }
-  .menuBtn:active { transform: translate(4px,4px); box-shadow: 1px 1px 0 #000; }
+  .menuBtn:hover {
+    transform: scale(1.1);
+    background: #FF3030;
+    box-shadow: 8px 8px 0 #000;
+  }
+  .menuBtn:active { transform: scale(0.95) translate(2px,2px); box-shadow: 2px 2px 0 #000; }
+  
+  @keyframes floatBtn {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-5px); }
+  }
+  
+  #overlay {
+    position:fixed; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; z-index:30;
+    background: radial-gradient(circle at center, rgba(20,20,60,0.85), rgba(0,0,0,0.92));
+    color:#FCFCFC; text-align:center; padding:20px;
+    animation: fadeIn 0.5s ease-out;
+  }
+  
+  @keyframes fadeIn {
+    from { opacity: 0; transform: scale(1.1); }
+    to { opacity: 1; transform: scale(1); }
+  }
   .menuBtn.secondary { background:#0058F8; }
   .menuBtn.tertiary { background:#585858; }
 </style>
@@ -1211,7 +1240,7 @@
     camera.position.lerp(new THREE.Vector3(cx,cy,cz), 0.18);
     camera.lookAt(target);
 
-    starGroup.position.x = Math.sin(performance.now()*0.00005)*2;
+    // starGroup removed as per user request
     if(STAGE_THEMES[state.stageIndex].lava){
       lavaLight.position.set(state.pos.x, state.pos.y-1, state.pos.z);
     }
