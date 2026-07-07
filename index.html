@@ -211,7 +211,11 @@
     mushroomStem: 0xFCD8A0,
     oneUpCap: 0x00A800,
     starCore: 0xFCD800,
-    starGlow: 0xFCE870
+    starGlow: 0xFCE870,
+    turtleShell: 0x30B840,
+    turtleShellDark: 0x1C7828,
+    turtleBelly: 0xFCE8B0,
+    turtleSkin: 0x78D858
   };
 
   // ============ RENDERER / SCENE / CAMERA ============
@@ -350,13 +354,63 @@
     return g;
   }
 
-  function addEnemy(x,y,z, rangeAxis, rangeMin, rangeMax){
-    const mesh = makeEnemyMesh();
+  function makeTurtleMesh(){
+    const g = new THREE.Group();
+    const shell = new THREE.Mesh(new THREE.SphereGeometry(0.42,10,8,0,Math.PI*2,0,Math.PI/1.6), mat(PALETTE.turtleShell));
+    shell.position.y = 0.4;
+    shell.userData.part = 'shell';
+    g.add(shell);
+    for(let i=-1;i<=1;i++){
+      const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.07,0.32,0.07), mat(PALETTE.turtleShellDark));
+      ridge.position.set(i*0.17, 0.55, 0.16);
+      ridge.rotation.x = -0.4;
+      ridge.userData.part = 'shell';
+      g.add(ridge);
+    }
+    const belly = new THREE.Mesh(new THREE.BoxGeometry(0.5,0.3,0.5), mat(PALETTE.turtleBelly));
+    belly.position.y = 0.22;
+    belly.userData.part = 'shell';
+    g.add(belly);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.2,8,6), mat(PALETTE.turtleSkin));
+    head.position.set(0, 0.4, 0.4);
+    head.userData.part = 'head';
+    g.add(head);
+    const eyeGeo = new THREE.BoxGeometry(0.06,0.06,0.03);
+    const eyeMatWhite = mat(0xFCFCFC);
+    const eyeL = new THREE.Mesh(eyeGeo, eyeMatWhite);
+    eyeL.position.set(-0.08,0.46,0.56);
+    eyeL.userData.part = 'head';
+    g.add(eyeL);
+    const eyeR = eyeL.clone(); eyeR.position.x = 0.08; eyeR.userData.part='head'; g.add(eyeR);
+    const footGeo = new THREE.BoxGeometry(0.15,0.13,0.18);
+    const footMat = mat(PALETTE.turtleSkin);
+    const footFL = new THREE.Mesh(footGeo, footMat);
+    footFL.position.set(-0.24,0.07,0.26); footFL.userData.part='foot'; g.add(footFL);
+    const footFR = footFL.clone(); footFR.position.x = 0.24; footFR.userData.part='foot'; g.add(footFR);
+    const footBL = footFL.clone(); footBL.position.z = -0.26; footBL.userData.part='foot'; g.add(footBL);
+    const footBR = footFR.clone(); footBR.position.z = -0.26; footBR.userData.part='foot'; g.add(footBR);
+    return g;
+  }
+
+  // shows/hides the head & feet so a turtle can visually retract into just its shell
+  function setTurtleWalking(mesh, walking){
+    mesh.traverse(child=>{
+      if(child.userData && (child.userData.part === 'head' || child.userData.part === 'foot')){
+        child.visible = walking;
+      }
+    });
+    mesh.scale.y = walking ? 1 : 0.82;
+  }
+
+  function addEnemy(x,y,z, rangeAxis, rangeMin, rangeMax, kind){
+    kind = kind || 'goomba';
+    const mesh = (kind === 'turtle') ? makeTurtleMesh() : makeEnemyMesh();
     mesh.position.set(x,y,z);
     scene.add(mesh);
     enemies.push({
-      mesh:mesh, alive:true, axis:rangeAxis, min:rangeMin, max:rangeMax,
-      dir: Math.random()<0.5?1:-1, speed: 0.02 + Math.random()*0.015, baseY:y
+      mesh:mesh, alive:true, kind:kind, axis:rangeAxis, min:rangeMin, max:rangeMax,
+      dir: Math.random()<0.5?1:-1, speed: 0.02 + Math.random()*0.015, baseY:y,
+      turtleState: 'walk', slideTimer: 0
     });
   }
 
@@ -388,10 +442,28 @@
     return g;
   }
 
+  function makeShellItemMesh(){
+    const g = new THREE.Group();
+    const shell = new THREE.Mesh(new THREE.SphereGeometry(0.38,10,8,0,Math.PI*2,0,Math.PI/1.6), mat(PALETTE.turtleShell));
+    shell.position.y = 0.36;
+    g.add(shell);
+    for(let i=-1;i<=1;i++){
+      const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.06,0.28,0.06), mat(PALETTE.turtleShellDark));
+      ridge.position.set(i*0.15, 0.5, 0.14);
+      ridge.rotation.x = -0.4;
+      g.add(ridge);
+    }
+    const belly = new THREE.Mesh(new THREE.BoxGeometry(0.44,0.26,0.44), mat(PALETTE.turtleBelly));
+    belly.position.y = 0.2;
+    g.add(belly);
+    return g;
+  }
+
   function addItem(type, x, y, z){
     let mesh;
     if(type === 'mushroom') mesh = makeMushroomMesh(PALETTE.mushroomCap);
     else if(type === 'oneup') mesh = makeMushroomMesh(PALETTE.oneUpCap);
+    else if(type === 'shell') mesh = makeShellItemMesh();
     else mesh = makeStarMesh();
     mesh.position.set(x,y,z);
     scene.add(mesh);
@@ -436,13 +508,16 @@
       // enemies: only on wide-enough platforms, not the first couple of segments
       if(i > 1 && w >= 4.2 && Math.random() < diff.enemyChance){
         const margin = w/2 - 0.8;
-        addEnemy(curX, curY+0.5, curZ, 'x', curX-margin, curX+margin);
+        const kind = Math.random() < 0.4 ? 'turtle' : 'goomba';
+        addEnemy(curX, curY+0.5, curZ, 'x', curX-margin, curX+margin, kind);
       }
-      // power-up items: mushroom (common-ish), star (rare), 1-up (rarest)
+      // power-up items: mushroom (common-ish), star (rare), shell (rare), 1-up (rarest)
       if(i > 0 && Math.random() < 0.16){
         addItem('mushroom', curX + (Math.random()-0.5)*1.2, curY + 1.1, curZ + (Math.random()-0.5)*1.2);
       } else if(i > 2 && Math.random() < 0.07){
         addItem('star', curX + (Math.random()-0.5)*1.2, curY + 1.1, curZ + (Math.random()-0.5)*1.2);
+      } else if(i > 2 && Math.random() < 0.06){
+        addItem('shell', curX + (Math.random()-0.5)*1.2, curY + 1.1, curZ + (Math.random()-0.5)*1.2);
       } else if(i > 2 && Math.random() < 0.045){
         addItem('oneup', curX + (Math.random()-0.5)*1.2, curY + 1.1, curZ + (Math.random()-0.5)*1.2);
       }
@@ -502,6 +577,8 @@
   const JUMP_VELOCITY = 0.44;
   const STOMP_BOUNCE = 0.32;
   const MOVE_SPEED = 0.14;
+  const SHELL_KICK_SPEED = 0.11;
+  const SHELL_SLIDE_FRAMES = 260;
   const state = {
     pos: new THREE.Vector3(0, 1, 6),
     vel: new THREE.Vector3(0,0,0),
@@ -516,7 +593,8 @@
     paused: false,
     invuln: 0,
     big: false,
-    starTimer: 0
+    starTimer: 0,
+    shellShield: false
   };
 
   // ============ KEYBOARD INPUT ============
@@ -670,7 +748,7 @@
 
   // ============ GAME FLOW ============
   const TITLE_HTML = `<h1>SUPER<br>BOX BROTHERS 3D</h1>
-    <p>コインを集めてゴールの旗を目指せ！<br>敵をふんで倒そう。穴に落ちたり敵に当たるとライフが減るよ。<br>キノコで大きくなる、1UPキノコでライフ+1、スターで無敵に！</p>`;
+    <p>コインを集めてゴールの旗を目指せ！<br>敵をふんで倒そう。穴に落ちたり敵に当たるとライフが減るよ。<br>キノコで大きくなる、1UPキノコでライフ+1、スターで無敵に！<br>甲羅アイテムで1回だけ攻撃をブロック。歩く亀は踏むと甲羅になり、蹴って攻撃にも使える！</p>`;
 
   // Generic menu renderer: shows arbitrary HTML plus a stack of buttons.
   // buttons: [{ label, className (optional), onClick }]
@@ -713,6 +791,7 @@
     state.invuln = 0;
     state.big = false;
     state.starTimer = 0;
+    state.shellShield = false;
     player.scale.set(1,1,1);
     loadStage(0);
   }
@@ -961,6 +1040,8 @@
     }
     if(statusVal){
       if(state.starTimer > 0) statusVal.textContent = '★ STAR ' + Math.ceil(state.starTimer/60) + 's';
+      else if(state.shellShield && state.big) statusVal.textContent = '● BIG 🛡';
+      else if(state.shellShield) statusVal.textContent = '🛡 SHELL';
       else if(state.big) statusVal.textContent = '● BIG';
       else statusVal.textContent = '';
     }
@@ -997,20 +1078,38 @@
     for(const en of enemies){
       if(!en.alive) continue;
       const p = en.mesh.position;
-      if(en.axis === 'x'){
-        p.x += en.dir * en.speed;
-        if(p.x < en.min || p.x > en.max) en.dir *= -1;
+
+      if(en.kind === 'turtle' && en.turtleState === 'idle'){
+        // retracted shell just sits still until kicked or destroyed
+      } else if(en.kind === 'turtle' && en.turtleState === 'sliding'){
+        const extMin = en.min - 6, extMax = en.max + 6;
+        if(en.axis === 'x'){
+          p.x += en.dir * SHELL_KICK_SPEED;
+          if(p.x <= extMin || p.x >= extMax){ p.x = Math.max(extMin, Math.min(extMax, p.x)); en.turtleState = 'idle'; }
+        } else {
+          p.z += en.dir * SHELL_KICK_SPEED;
+          if(p.z <= extMin || p.z >= extMax){ p.z = Math.max(extMin, Math.min(extMax, p.z)); en.turtleState = 'idle'; }
+        }
+        en.slideTimer--;
+        if(en.slideTimer <= 0) en.turtleState = 'idle';
       } else {
-        p.z += en.dir * en.speed;
-        if(p.z < en.min || p.z > en.max) en.dir *= -1;
+        if(en.axis === 'x'){
+          p.x += en.dir * en.speed;
+          if(p.x < en.min || p.x > en.max) en.dir *= -1;
+        } else {
+          p.z += en.dir * en.speed;
+          if(p.z < en.min || p.z > en.max) en.dir *= -1;
+        }
       }
-      en.mesh.rotation.y += en.dir * 0.03;
+      en.mesh.rotation.y += en.dir * (en.turtleState === 'sliding' ? 0.14 : 0.03);
 
       const dx = p.x - state.pos.x;
       const dz = p.z - state.pos.z;
       const dy = (p.y+0.5) - (state.pos.y+0.6);
       if(Math.abs(dx) < 0.65 && Math.abs(dz) < 0.65 && Math.abs(dy) < 0.75 && state.invuln === 0){
         const playerBottom = state.pos.y;
+        const isStomp = state.vel.y < 0 && playerBottom > p.y + 0.25;
+
         if(state.starTimer > 0){
           // invincible star: defeat enemy on any contact
           en.alive = false;
@@ -1018,7 +1117,38 @@
           state.score += 200;
           updateHud();
           playStompSound();
-        } else if(state.vel.y < 0 && playerBottom > p.y + 0.25){
+        } else if(en.kind === 'turtle' && en.turtleState === 'walk' && isStomp){
+          // stomp a walking turtle: it retracts into its shell
+          en.turtleState = 'idle';
+          setTurtleWalking(en.mesh, false);
+          state.vel.y = STOMP_BOUNCE;
+          state.score += 200;
+          updateHud();
+          playStompSound();
+        } else if(en.kind === 'turtle' && en.turtleState === 'idle' && isStomp){
+          // stomp an idle shell: destroy it for a bonus
+          en.alive = false;
+          en.mesh.visible = false;
+          state.vel.y = STOMP_BOUNCE;
+          state.score += 300;
+          updateHud();
+          playStompSound();
+        } else if(en.kind === 'turtle' && en.turtleState === 'sliding' && isStomp){
+          // stomp a sliding shell: stop it in its tracks
+          en.turtleState = 'idle';
+          en.dir = 0;
+          state.vel.y = STOMP_BOUNCE;
+          state.score += 150;
+          updateHud();
+          playStompSound();
+        } else if(en.kind === 'turtle' && en.turtleState === 'idle' && !isStomp){
+          // kick an idle shell away from the player
+          en.turtleState = 'sliding';
+          en.slideTimer = SHELL_SLIDE_FRAMES;
+          en.dir = (en.axis === 'x') ? Math.sign(dx || 1) : Math.sign(dz || 1);
+          state.invuln = 30;
+          playStompSound();
+        } else if(en.kind === 'goomba' && isStomp){
           // stomp
           en.alive = false;
           en.mesh.visible = false;
@@ -1033,6 +1163,13 @@
           state.invuln = 90;
           flashScreen();
           playHurtSound();
+        } else if(state.shellShield){
+          // shell item shield absorbs one hit
+          state.shellShield = false;
+          state.invuln = 90;
+          flashScreen();
+          playHurtSound();
+          updateHud();
         } else {
           // hurt
           state.invuln = 70;
@@ -1065,6 +1202,9 @@
         } else if(it.type === 'star'){
           state.starTimer = 600;
           state.score += 200;
+        } else if(it.type === 'shell'){
+          state.shellShield = true;
+          state.score += 250;
         }
         updateHud();
         playCoinSound();
