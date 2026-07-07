@@ -550,12 +550,18 @@
       const d = 4 + Math.random()*2;
       addPlatform(curX, curY, curZ, w, 1, d, theme.ground, theme.groundSide);
 
-      if(Math.random() < 0.4){
-        const bx = curX + (Math.random()-0.5)*2;
-        const bz = curZ + (Math.random()-0.5)*2;
+      // Block generation probabilities
+      const BLOCK_CHANCE = 0.45;      // Overall chance for a block to appear on a segment
+      const QUESTION_RATIO = 0.5;    // 50% of blocks are question blocks
+      const BRICK_RATIO = 0.4;       // 40% of blocks are brick blocks
+      const HIDDEN_RATIO = 0.1;      // 10% of blocks are hidden blocks
+
+      if(Math.random() < BLOCK_CHANCE){
+        const bx = curX + (Math.random()-0.5)*2.5;
+        const bz = curZ + (Math.random()-0.5)*2.5;
         const r = Math.random();
-        if(r < 0.4) addBlock(bx, curY + 3.5, bz, 'question');
-        else if(r < 0.8) addBlock(bx, curY + 3.5, bz, 'brick');
+        if(r < QUESTION_RATIO) addBlock(bx, curY + 3.5, bz, 'question');
+        else if(r < QUESTION_RATIO + BRICK_RATIO) addBlock(bx, curY + 3.5, bz, 'brick');
         else addBlock(bx, curY + 3.5, bz, 'hidden');
       } else if(Math.random() < 0.3){
         addCoin(curX + (Math.random()-0.5)*1.5, curY + 2.2, curZ + (Math.random()-0.5)*1.5);
@@ -907,17 +913,8 @@
       };
       animCoin();
     } else if(block.type === 'brick'){
-      if(state.big){
-        // Break brick
-        block.active = false;
-        block.mesh.visible = false;
-        // Remove from platforms so player doesn't collide anymore
-        platforms.splice(platforms.indexOf(block), 1);
-        state.score += 50;
-        playStompSound();
-      } else {
-        playStompSound();
-      }
+      // Bricks are now unbreakable as per user request
+      playStompSound();
     }
   }
 
